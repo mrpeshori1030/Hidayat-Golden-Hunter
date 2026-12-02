@@ -1,303 +1,181 @@
 package com.hidayat.golden.hunter;
 
 import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
-import java.net.URLEncoder;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-
 public class MainActivity extends AppCompatActivity {
 
-    private static final String PREFS_NAME = "HidayatGoldenPrefs";
-    private static final String KEY_WA = "user_whatsapp";
-    private static final String KEY_SERIAL_ID = "serial_user_id";
-    private static final String KEY_FIRST_RUN = "first_run_millis";
-    private static final String KEY_EXTRA_DAYS = "extra_days";
-    private static final String KEY_GLOBAL_OFF = "global_off";
+    private static final String UFONE_GOLDEN_URL = "https://www.ufone.com/golden-numbers/";
 
-    // Apna Admin WhatsApp number yahan rakhein (international format without +)
-    private static final String ADMIN_WHATSAPP = "923000000000";
-    private static final String UFONE_URL = "https://ufone.com/selfcare/app/buy-sim/buysim.php";
+    private Spinner spinnerPrefix;
+    private EditText etPattern;
+    private TextView tvStatus;
+    private Button btnStartHunt;
+    private Button btnStopHunt;
+    private Button btnOpenSite;
 
-    private TextView tvUserStatus, tvLiveStatus, tvMatchedNumbers;
-    private EditText etWhatsApp, etManualDigits;
-    private Button btnSaveWhatsApp, btnSeries1, btnSeries2, btnSeries3, btnSeries4, btnSeries5;
-    private Button btnManualSearch, btnStart, btnStop, btnLiveWeb, btnCopyNumbers, btnSubscribe;
-
-    private SharedPreferences prefs;
-    private Handler loopHandler = new Handler(Looper.getMainLooper());
-    private boolean isRunning = false;
-    private int selectedCategory = 0; // 1..5
-    private int currentIndex = 0;
-    private List<String> currentSeriesList = new ArrayList<>();
-    private String activeSearchPattern = "";
-    private StringBuilder matchedBuffer = new StringBuilder();
-
-    private WebView liveWebView;
-    private TextView tvLiveWebTitle;
-    private AlertDialog liveWebDialog;
+    private boolean isHunting = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        initSerialAndTrial();
-        bindViews();
-        loadSavedData();
-        setupListeners();
-        updateStatusText();
-    }
+        spinnerPrefix = findViewById(R.id.spinnerPrefix);
+        etPattern = findViewById(R.id.etPattern);
+        tvStatus = findViewById(R.id.tvStatus);
+        btnStartHunt = findViewById(R.id.btnStartHunt);
+        btnStopHunt = findViewById(R.id.btnStopHunt);
+        btnOpenSite = findViewById(R.id.btnOpenSite);
 
-    private void initSerialAndTrial() {
-        if (!prefs.contains(KEY_FIRST_RUN)) {
-            prefs.edit().putLong(KEY_FIRST_RUN, System.currentTimeMillis()).apply();
-        }
-        if (!prefs.contains(KEY_SERIAL_ID)) {
-            int nextNum = (int) ((System.currentTimeMillis() % 8999) + 1000);
-            String formattedId = String.format(Locale.US, "%04d", nextNum);
-            prefs.edit().putString(KEY_SERIAL_ID, formattedId).apply();
-        }
-    }
+        String[] prefixes = {
+                "0330", "0331", "0332", "0333",
+                "0334", "0335", "0336", "0337"
+        };
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_dropdown_item,
+                prefixes
+        );
+        spinnerPrefix.setAdapter(adapter);
 
-    private void bindViews() {
-        tvUserStatus = findViewById(R.id.tvUserStatus);
-        etWhatsApp = findViewById(R.id.etWhatsApp);
-        btnSaveWhatsApp = findViewById(R.id.btnSaveWhatsApp);
-
-        btnSeries1 = findViewById(R.id.btnSeries1);
-        btnSeries2 = findViewById(R.id.btnSeries2);
-        btnSeries3 = findViewById(R.id.btnSeries3);
-        btnSeries4 = findViewById(R.id.btnSeries4);
-        btnSeries5 = findViewById(R.id.btnSeries5);
-
-        etManualDigits = findViewById(R.id.etManualDigits);
-        btnManualSearch = findViewById(R.id.btnManualSearch);
-
-        btnStart = findViewById(R.id.btnStart);
-        btnStop = findViewById(R.id.btnStop);
-        btnLiveWeb = findViewById(R.id.btnLiveWeb);
-
-        tvLiveStatus = findViewById(R.id.tvLiveStatus);
-        btnCopyNumbers = findViewById(R.id.btnCopyNumbers);
-        tvMatchedNumbers = findViewById(R.id.tvMatchedNumbers);
-        btnSubscribe = findViewById(R.id.btnSubscribe);
-    }
-
-    private void loadSavedData() {
-        String savedWa = prefs.getString(KEY_WA, "");
-        if (!TextUtils.isEmpty(savedWa)) {
-            etWhatsApp.setText(savedWa);
-        }
-    }
-
-    private boolean isAccessAllowed() {
-        boolean globalOff = prefs.getBoolean(KEY_GLOBAL_OFF, false);
-        if (globalOff) {
-            return false;
-        }
-        long firstRun = prefs.getLong(KEY_FIRST_RUN, System.currentTimeMillis());
-        int allowedDays = 7 + prefs.getInt(KEY_EXTRA_DAYS, 0);
-        long allowedMillis = allowedDays * 24L * 60L * 60L * 1000L;
-        return (System.currentTimeMillis() - firstRun) <= allowedMillis;
-    }
-
-    private void updateStatusText() {
-        String uid = prefs.getString(KEY_SERIAL_ID, "0001");
-        int allowedDays = 7 + prefs.getInt(KEY_EXTRA_DAYS, 0);
-        long elapsedDays = (System.currentTimeMillis() - prefs.getLong(KEY_FIRST_RUN, System.currentTimeMillis())) / (24L * 60L * 60L * 1000L);
-        long remDays = Math.max(0, allowedDays - elapsedDays);
-
-        String stateText = isAccessAllowed() ? ("Active (" + remDays + "d left)") : "LOCKED";
-        tvUserStatus.setText("ID: " + uid + " | " + stateText);
-
-        String catName = selectedCategory == 0 ? "None" : ("Series " + selectedCategory);
-        String runState = isRunning ? "RUNNING" : "Idle";
-        String curNum = (!currentSeriesList.isEmpty() && currentIndex < currentSeriesList.size())
-                ? currentSeriesList.get(currentIndex) : "-";
-
-        tvLiveStatus.setText("Status: " + runState + " | Selected: " + catName + " | Current: " + curNum);
-    }
-
-    private void setupListeners() {
-        btnSaveWhatsApp.setOnClickListener(v -> {
-            String wa = etWhatsApp.getText().toString().trim();
-            if (wa.length() < 10) {
-                Toast.makeText(this, "Valid WhatsApp number likhein", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            String existingWa = prefs.getString(KEY_WA, "");
-            if (!TextUtils.isEmpty(existingWa) && !existingWa.equals(wa)) {
-                Toast.makeText(this, "Yeh application pehle se isi WhatsApp number par chal rahi hai", Toast.LENGTH_LONG).show();
-                return;
-            }
-            prefs.edit().putString(KEY_WA, wa).apply();
-            Toast.makeText(this, "WhatsApp number lock & save ho gaya", Toast.LENGTH_SHORT).show();
-            updateStatusText();
-        });
-
-        btnSeries1.setOnClickListener(v -> selectCategory(1));
-        btnSeries2.setOnClickListener(v -> selectCategory(2));
-        btnSeries3.setOnClickListener(v -> selectCategory(3));
-        btnSeries4.setOnClickListener(v -> selectCategory(4));
-        btnSeries5.setOnClickListener(v -> selectCategory(5));
-
-        btnManualSearch.setOnClickListener(v -> {
-            if (!checkReadyOrLock()) return;
-            String digits = etManualDigits.getText().toString().trim();
-            if (digits.length() < 4 || digits.length() > 7) {
-                Toast.makeText(this, "4 se 7 digits likhein", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            stopLoop();
-            activeSearchPattern = digits;
-            tvLiveStatus.setText("Status: Manual Once | Pattern: " + digits + " | Waiting...");
-            pushNumberToLiveWeb(digits);
-            // Sample evaluation against Ufone 11-digit format when available; waits for next manual entry
-            checkAndHandleCandidate("0333" + digits + "0", digits);
-        });
-
-        btnStart.setOnClickListener(v -> {
-            if (!checkReadyOrLock()) return;
-            if (selectedCategory == 0) {
-                Toast.makeText(this, "Pehle koi aik Series Category select karein", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            currentSeriesList = buildSeriesList(selectedCategory);
-            currentIndex = 0;
-            isRunning = true;
-            updateStatusText();
-            runNextInLoop();
-        });
-
-        btnStop.setOnClickListener(v -> stopLoop());
-
-        btnLiveWeb.setOnClickListener(v -> openLiveWebsiteDialog());
-
-        btnCopyNumbers.setOnClickListener(v -> {
-            String all = matchedBuffer.toString().trim();
-            if (TextUtils.isEmpty(all)) {
-                Toast.makeText(this, "Copy karne ke liye koi number nahi", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("GoldenNumbers", all));
-                Toast.makeText(this, "Numbers copy ho gaye", Toast.LENGTH_SHORT).show();
+        btnStartHunt.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startHunting();
             }
         });
 
-        btnSubscribe.setOnClickListener(v -> openSubscriptionWhatsApp());
+        btnStopHunt.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                stopHunting();
+            }
+        });
+
+        btnOpenSite.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showLiveWebsiteDialog();
+            }
+        });
+
+        updateUiState();
     }
 
-    private boolean checkReadyOrLock() {
-        if (!isAccessAllowed()) {
-            Toast.makeText(this, "Trial khatam ya app lock hai. Subscription button dabaein", Toast.LENGTH_LONG).show();
-            return false;
+    private void startHunting() {
+        String prefix = spinnerPrefix.getSelectedItem() != null
+                ? spinnerPrefix.getSelectedItem().toString().trim()
+                : "0333";
+        String pattern = etPattern.getText() != null
+                ? etPattern.getText().toString().trim()
+                : "";
+
+        if (TextUtils.isEmpty(pattern)) {
+            etPattern.setError("Pattern likhein");
+            Toast.makeText(this, "Pehle number pattern likhein", Toast.LENGTH_SHORT).show();
+            return;
         }
-        String wa = prefs.getString(KEY_WA, "");
-        if (TextUtils.isEmpty(wa)) {
-            Toast.makeText(this, "Pehle apna WhatsApp number Lock & Save karein", Toast.LENGTH_SHORT).show();
-            return false;
+
+        isHunting = true;
+        String statusMsg = "Hunting " + prefix + " | Pattern: " + pattern;
+        tvStatus.setText("Status: " + statusMsg);
+
+        Intent serviceIntent = new Intent(this, HunterBackgroundService.class);
+        serviceIntent.putExtra("status_text", statusMsg);
+        serviceIntent.putExtra("prefix", prefix);
+        serviceIntent.putExtra("pattern", pattern);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent);
+        } else {
+            startService(serviceIntent);
         }
-        return true;
+
+        updateUiState();
+        Toast.makeText(this, "Background hunting start ho gayi", Toast.LENGTH_SHORT).show();
     }
 
-    private void selectCategory(int cat) {
-        selectedCategory = cat;
-        Button[] allBtns = {btnSeries1, btnSeries2, btnSeries3, btnSeries4, btnSeries5};
-        for (int i = 0; i < allBtns.length; i++) {
-            if (i + 1 == cat) {
-                allBtns[i].setBackgroundColor(Color.parseColor("#FF6F00"));
-            } else {
-                allBtns[i].setBackgroundColor(Color.parseColor("#16263A"));
-            }
+    private void stopHunting() {
+        isHunting = false;
+        tvStatus.setText("Status: Stopped");
+
+        Intent serviceIntent = new Intent(this, HunterBackgroundService.class);
+        stopService(serviceIntent);
+
+        updateUiState();
+        Toast.makeText(this, "Hunting stop ho gayi", Toast.LENGTH_SHORT).show();
+    }
+
+    private void showLiveWebsiteDialog() {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_live_website, null);
+        builder.setView(dialogView);
+
+        WebView webView = dialogView.findViewById(R.id.webViewUfone);
+        Button btnClose = dialogView.findViewById(R.id.btnCloseDialog);
+        Button btnBrowser = dialogView.findViewById(R.id.btnOpenExternal);
+
+        if (webView != null) {
+            WebSettings settings = webView.getSettings();
+            settings.setJavaScriptEnabled(true);
+            settings.setDomStorageEnabled(true);
+            webView.setWebViewClient(new WebViewClient());
+            webView.loadUrl(UFONE_GOLDEN_URL);
         }
-        updateStatusText();
-        Toast.makeText(this, "Series " + cat + " select ho gayi (START dabaein)", Toast.LENGTH_SHORT).show();
-    }
 
-    private void stopLoop() {
-        isRunning = false;
-        loopHandler.removeCallbacksAndMessages(null);
-        updateStatusText();
-    }
+        final AlertDialog dialog = builder.create();
 
-    private List<String> buildSeriesList(int cat) {
-        List<String> list = new ArrayList<>();
-        if (cat == 1) {
-            for (int i = 1; i <= 98; i++) {
-                list.add(String.format(Locale.US, "%02d%02d%02d", i, i, i));
-            }
-        } else if (cat == 2) {
-            for (int i = 1; i <= 98; i++) {
-                list.add(String.format(Locale.US, "%02d0%02d%02d", i, i, i));
-            }
-        } else if (cat == 3) {
-            for (int i = 1; i <= 98; i++) {
-                list.add(String.format(Locale.US, "%02d%02d0%02d", i, i, i));
-            }
-        } else if (cat == 4) {
-            for (int i = 1; i <= 98; i++) {
-                list.add(String.format(Locale.US, "111%02d%02d", i, i));
-            }
-        } else if (cat == 5) {
-            int[] tails = {222, 333, 444, 555, 666, 777, 888, 999};
-            for (int i = 1; i <= 98; i++) {
-                for (int t : tails) {
-                    list.add(String.format(Locale.US, "%02d%02d%03d", i, i, t));
+        if (btnClose != null) {
+            btnClose.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
                 }
-            }
+            });
         }
-        return list;
+
+        if (btnBrowser != null) {
+            btnBrowser.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(UFONE_GOLDEN_URL));
+                    startActivity(browserIntent);
+                }
+            });
+        }
+
+        dialog.show();
     }
 
-    private void runNextInLoop() {
-        if (!isRunning || !isAccessAllowed()) {
-            stopLoop();
-            return;
+    private void updateUiState() {
+        if (btnStartHunt != null) {
+            btnStartHunt.setEnabled(!isHunting);
         }
-        if (currentSeriesList.isEmpty()) {
-            stopLoop();
-            return;
+        if (btnStopHunt != null) {
+            btnStopHunt.setEnabled(isHunting);
         }
-        if (currentIndex >= currentSeriesList.size()) {
-            // End ke baad dobara shuru se loop
-            currentIndex = 0;
-        }
-
-        activeSearchPattern = currentSeriesList.get(currentIndex);
-        updateStatusText();
-        pushNumberToLiveWeb(activeSearchPattern);
-
-        currentIndex++;
-        // Normal human-like speed without skipping numbers
-        loopHandler.postDelayed(this::runNextInLoop, 1800L);
     }
 
-    private void checkAndHandleCandidate(String elevenDigitCandidate, String pattern) {
-        if (!TextUtils.isEmpty(pattern)
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+    }
+}
