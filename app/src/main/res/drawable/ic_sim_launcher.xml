@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Dark Navy Rounded Backing -->
+    <path
+        android:fillColor="#0D1B2A"
+        android:pathData="M14,4 L94,4 A10,10 0 0,1 104,14 L104,94 A10,10 0 0,1 94,104 L14,104 A10,10 0 0,1 4,94 L4,14 A10,10 0 0,1 14,4 Z" />
+
+    <!-- Warm Orange Accent Glow Bar -->
+    <path
+        android:fillColor="#FF6F00"
+        android:pathData="M4,78 L104,78 L104,94 A10,10 0 0,1 94,104 L14,104 A10,10 0 0,1 4,94 Z" />
+
+    <!-- Large Golden SIM Card Body (Cut Corner Top-Right) -->
+    <path
+        android:fillColor="#FFD54F"
+        android:strokeColor="#FFB300"
+        android:strokeWidth="2.5"
+        android:pathData="M30,18 L66,18 L78,30 L78,90 L30,90 Z" />
+
+    <!-- SIM Metallic Chip Outer Frame -->
+    <path
+        android:fillColor="#FFE082"
+        android:strokeColor="#C68400"
+        android:strokeWidth="2"
+        android:pathData="M38,44 L70,44 L70,78 L38,78 Z" />
+
+    <!-- Chip Divider Lines -->
+    <path
+        android:strokeColor="#C68400"
+        android:strokeWidth="1.8"
+        android:pathData="M49,44 L49,78 M59,44 L59,78 M38,55 L49,55 M59,55 L70,55 M38,67 L49,67 M59,67 L70,67" />
+
+</vector>
